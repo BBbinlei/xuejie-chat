@@ -27,6 +27,7 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=40)
+    system_prompt: str | None = Field(default=None, max_length=6000)
 
 
 app = FastAPI(title="Xuejie Chat Web")
@@ -59,10 +60,11 @@ async def chat(request: ChatRequest):
     if request.messages[-1].role != "user":
         raise HTTPException(status_code=400, detail="最后一条消息必须来自用户")
 
+    system_prompt = request.system_prompt.strip() if request.system_prompt else SYSTEM_PROMPT
     payload = {
         "model": MODEL_NAME,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt or SYSTEM_PROMPT},
             *[message.model_dump() for message in request.messages[-30:]],
         ],
         "temperature": 0.72,

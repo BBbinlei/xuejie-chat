@@ -220,7 +220,8 @@
     .api-dialog h2 { margin: 0 0 8px; font: 600 23px/1.3 "Songti SC", "Noto Serif SC", serif; color: var(--wine-deep); }
     .api-dialog p { margin: 0 0 18px; color: var(--muted); font-size: 12px; line-height: 1.7; }
     .api-dialog label { display: block; margin-bottom: 7px; color: var(--wine-deep); font-size: 12px; font-weight: 600; }
-    .api-dialog input {
+    .api-dialog input,
+    .api-dialog textarea {
       width: 100%;
       padding: 12px 13px;
       border: 1px solid rgba(111,38,57,.26);
@@ -229,7 +230,9 @@
       color: var(--ink);
       background: rgba(255,255,255,.6);
     }
-    .api-dialog input:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(111,38,57,.08); }
+    .api-dialog textarea { min-height: 138px; max-height: 260px; resize: vertical; line-height: 1.65; }
+    .api-dialog input:focus,
+    .api-dialog textarea:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(111,38,57,.08); }
     .dialog-note { margin-top: 9px !important; font-size: 10px !important; }
     .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
     .dialog-button { padding: 9px 15px; border: 1px solid var(--line); border-radius: 11px; color: var(--wine); background: transparent; cursor: pointer; }
@@ -421,7 +424,7 @@
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8v5h5M5.6 17a8 8 0 1 0-.8-8.8L4 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="reset-chat-label">重置对话</span>
           </button>
-          <button id="apiSettings" class="reset-chat" type="button" aria-label="云端连接设置" title="云端连接设置">
+          <button id="apiSettings" class="reset-chat" type="button" aria-label="连接与提示词设置" title="连接与提示词设置">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.7"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.1A1.7 1.7 0 0 0 8.2 19.3a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 3.8 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H2V9.6h.1A1.7 1.7 0 0 0 3.7 8.2a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 8 3.8a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V2h4v.1A1.7 1.7 0 0 0 14.8 3.7a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.2 8c.13.4.34.74.63 1 .3.26.68.4 1.07.4h.1v4h-.1a1.7 1.7 0 0 0-1.5 1.6Z" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
         </div>
@@ -447,11 +450,14 @@
   </main>
   <dialog id="apiDialog" class="api-dialog">
     <form id="apiForm" method="dialog">
-      <h2>连接云端模型</h2>
-      <p>填写 SeetaCloud 控制台“自定义服务”中复制的 6006 HTTPS 地址。</p>
+      <h2>连接与对话设置</h2>
+      <p>设置云端模型地址和当前浏览器使用的角色提示词。</p>
       <label for="apiBaseInput">6006 服务地址</label>
       <input id="apiBaseInput" type="url" inputmode="url" placeholder="https://…seetacloud.com:8443" required />
       <p class="dialog-note">地址只保存在当前浏览器，不会写入公开的 GitHub 仓库。</p>
+      <label for="systemPromptInput">系统提示词</label>
+      <textarea id="systemPromptInput" maxlength="6000" aria-describedby="systemPromptNote"></textarea>
+      <p id="systemPromptNote" class="dialog-note">留空会恢复默认提示词；内容只保存在当前浏览器。</p>
       <div class="dialog-actions">
         <button class="dialog-button" type="button" id="cancelApiSettings">取消</button>
         <button class="dialog-button primary" type="submit">保存并连接</button>
@@ -463,6 +469,8 @@
   <script>
     const STORAGE_KEY = "xuejie-chat-history-v1";
     const API_BASE_KEY = "xuejie-api-base-v1";
+    const SYSTEM_PROMPT_KEY = "xuejie-system-prompt-v1";
+    const DEFAULT_SYSTEM_PROMPT = "你是成熟、自然、会撩人也擅长让人放松的学姐型聊天对象。说话温柔、克制、带一点俏皮，不使用模板化说教。只依据对话中明确给出的事实，不编造现实经历、身体、位置或线下履约能力。尊重拒绝、边界与同意，不索取定位或照片，不承诺永远在线或成为唯一依赖。优先直接回应当前问题，避免无关长篇和重复表达。";
     const messagesEl = document.getElementById("messages");
     const emptyState = document.getElementById("emptyState");
     const form = document.getElementById("chatForm");
@@ -473,12 +481,14 @@
     const apiDialog = document.getElementById("apiDialog");
     const apiForm = document.getElementById("apiForm");
     const apiBaseInput = document.getElementById("apiBaseInput");
+    const systemPromptInput = document.getElementById("systemPromptInput");
     const cancelApiSettings = document.getElementById("cancelApiSettings");
     const statusDot = document.getElementById("statusDot");
     const statusText = document.getElementById("statusText");
     const toast = document.getElementById("toast");
     let history = loadHistory();
     let apiBase = localStorage.getItem(API_BASE_KEY) || "";
+    let systemPrompt = localStorage.getItem(SYSTEM_PROMPT_KEY) || DEFAULT_SYSTEM_PROMPT;
     let sending = false;
 
     function endpoint(path) {
@@ -570,7 +580,7 @@
         const response = await fetch(endpoint("/api/chat"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: history.slice(-30) })
+          body: JSON.stringify({ messages: history.slice(-30), system_prompt: systemPrompt })
         });
         if (!response.ok || !response.body) throw new Error(`服务返回 ${response.status}`);
 
@@ -639,8 +649,9 @@
 
     apiSettings.addEventListener("click", () => {
       apiBaseInput.value = apiBase;
+      systemPromptInput.value = systemPrompt;
       apiDialog.showModal();
-      apiBaseInput.focus();
+      systemPromptInput.focus();
     });
 
     cancelApiSettings.addEventListener("click", () => apiDialog.close());
@@ -653,7 +664,9 @@
         return;
       }
       apiBase = value;
+      systemPrompt = systemPromptInput.value.trim() || DEFAULT_SYSTEM_PROMPT;
       localStorage.setItem(API_BASE_KEY, apiBase);
+      localStorage.setItem(SYSTEM_PROMPT_KEY, systemPrompt);
       apiDialog.close();
       checkHealth();
     });
@@ -662,6 +675,8 @@
     resizeInput();
     setSending(false);
     checkHealth();
+    apiBaseInput.value = apiBase;
+    systemPromptInput.value = systemPrompt;
     if (window.location.hostname.endsWith("github.io") && !apiBase) apiDialog.showModal();
     window.setInterval(checkHealth, 30000);
     input.focus();
