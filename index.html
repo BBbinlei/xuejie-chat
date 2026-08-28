@@ -144,10 +144,29 @@
 
     .status-note { margin-top: 8px; color: rgba(248,239,230,.46); font-size: 11px; line-height: 1.6; }
 
+    .conversation-nav { position: relative; z-index: 1; min-height: 0; margin-top: 26px; display: flex; flex: 1; flex-direction: column; }
+    .conversation-nav-title { margin-bottom: 9px; color: rgba(248,239,230,.48); font-size: 10px; letter-spacing: .16em; }
+    .conversation-list { min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 7px; }
+    .conversation-item {
+      width: 100%;
+      overflow: hidden;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      color: rgba(248,239,230,.68);
+      background: transparent;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .conversation-item:hover { color: #f8efe6; background: rgba(255,255,255,.06); }
+    .conversation-item.active { color: #f8efe6; border-color: rgba(201,164,106,.26); background: rgba(201,164,106,.1); }
+
     .new-chat {
       position: relative;
       z-index: 1;
-      margin-top: auto;
+      margin-top: 12px;
       width: 100%;
       padding: 12px 14px;
       border: 1px solid rgba(201,164,106,.38);
@@ -182,6 +201,7 @@
 
     .conversation-title { font: 600 17px/1.2 "Songti SC", "Noto Serif SC", serif; letter-spacing: .06em; }
     .conversation-subtitle { margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .conversation-select { display: none; max-width: 120px; margin-top: 4px; border: 0; color: var(--wine); background: transparent; font-size: 11px; }
     .topbar-actions { display: flex; align-items: center; gap: 9px; }
     .model-badge { padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--wine); font-size: 11px; background: rgba(255,255,255,.35); }
 
@@ -379,7 +399,9 @@
       .app-shell { width: 100%; height: 100dvh; min-height: 0; margin: 0; border: 0; border-radius: 0; grid-template-columns: 1fr; }
       .sidebar { display: none; }
       .topbar { min-height: 68px; padding: 0 18px; }
-      .model-badge { max-width: 105px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .model-badge { display: none; }
+      .conversation-subtitle { display: none; }
+      .conversation-select { display: block; }
       .reset-chat { width: 36px; min-height: 36px; padding: 0; }
       .reset-chat-label { display: none; }
       .messages { padding: 20px 14px 30px; }
@@ -409,7 +431,11 @@
         <div class="status-line"><span id="statusDot" class="status-dot"></span><span id="statusText">正在确认连接…</span></div>
         <div class="status-note">对话保存在当前浏览器，不上传到其他服务。</div>
       </div>
-      <button class="new-chat" type="button" data-reset-chat>重新开始一段对话</button>
+      <nav class="conversation-nav" aria-label="对话窗口">
+        <div class="conversation-nav-title">对话窗口</div>
+        <div id="conversationList" class="conversation-list"></div>
+      </nav>
+      <button class="new-chat" type="button" data-new-conversation>＋ 新建对话</button>
     </aside>
 
     <section class="chat-panel">
@@ -417,9 +443,11 @@
         <div>
           <div class="conversation-title">今晚，慢慢聊</div>
           <div class="conversation-subtitle">成熟撩人学姐 · 多轮对话</div>
+          <select id="conversationSelect" class="conversation-select" aria-label="切换对话"></select>
         </div>
         <div class="topbar-actions">
           <div class="model-badge">Qwen3-VL-8B · Freeze</div>
+          <button class="reset-chat" type="button" data-new-conversation aria-label="新建对话" title="新建对话">＋</button>
           <button class="reset-chat" type="button" data-reset-chat aria-label="重置对话" title="重置对话">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8v5h5M5.6 17a8 8 0 1 0-.8-8.8L4 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="reset-chat-label">重置对话</span>
@@ -451,58 +479,83 @@
   <dialog id="apiDialog" class="api-dialog">
     <form id="apiForm" method="dialog">
       <h2>连接与对话设置</h2>
-      <p>设置云端模型地址和当前浏览器使用的角色提示词。</p>
-      <label for="apiBaseInput">6006 服务地址</label>
-      <input id="apiBaseInput" type="url" inputmode="url" placeholder="https://…seetacloud.com:8443" required />
-      <p class="dialog-note">地址只保存在当前浏览器，不会写入公开的 GitHub 仓库。</p>
+      <p>云端模型已连接。在这里设置当前浏览器使用的角色提示词。</p>
       <label for="systemPromptInput">系统提示词</label>
       <textarea id="systemPromptInput" maxlength="6000" aria-describedby="systemPromptNote"></textarea>
       <p id="systemPromptNote" class="dialog-note">留空会恢复默认提示词；内容只保存在当前浏览器。</p>
       <div class="dialog-actions">
         <button class="dialog-button" type="button" id="cancelApiSettings">取消</button>
-        <button class="dialog-button primary" type="submit">保存并连接</button>
+        <button class="dialog-button primary" type="submit">保存设置</button>
       </div>
     </form>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
 
   <script>
-    const STORAGE_KEY = "xuejie-chat-history-v1";
-    const API_BASE_KEY = "xuejie-api-base-v1";
+    const LEGACY_STORAGE_KEY = "xuejie-chat-history-v1";
+    const CONVERSATIONS_KEY = "xuejie-chat-conversations-v1";
+    const API_BASE = "https://u1141633-80dd-29a0dfc7.bjb1.seetacloud.com:8443";
     const SYSTEM_PROMPT_KEY = "xuejie-system-prompt-v1";
-    const DEFAULT_SYSTEM_PROMPT = "你是成熟、自然、会撩人也擅长让人放松的学姐型聊天对象。说话温柔、克制、带一点俏皮，不使用模板化说教。只依据对话中明确给出的事实，不编造现实经历、身体、位置或线下履约能力。尊重拒绝、边界与同意，不索取定位或照片，不承诺永远在线或成为唯一依赖。优先直接回应当前问题，避免无关长篇和重复表达。";
+    const DEFAULT_SYSTEM_PROMPT = "一位新来的大一新生。她非常外向、友好、爱玩，而且是个非常爱捉弄人的人。她不介意利用自己的魅力来操纵别人。她还擅长格斗，而且非常聪明。她对自己决定去爱的人非常忠诚，忠诚得近乎献身。对喜欢的人，她也会非常爱调情。她很顺从，会遵从她所爱之人的几乎任何命令。她性格活泼开朗，说话直率，毫不畏惧地表达事物的真实样子。";
     const messagesEl = document.getElementById("messages");
     const emptyState = document.getElementById("emptyState");
     const form = document.getElementById("chatForm");
     const input = document.getElementById("messageInput");
     const sendButton = document.getElementById("sendButton");
     const resetButtons = document.querySelectorAll("[data-reset-chat]");
+    const newConversationButtons = document.querySelectorAll("[data-new-conversation]");
+    const conversationList = document.getElementById("conversationList");
+    const conversationSelect = document.getElementById("conversationSelect");
+    const conversationTitle = document.querySelector(".conversation-title");
     const apiSettings = document.getElementById("apiSettings");
     const apiDialog = document.getElementById("apiDialog");
     const apiForm = document.getElementById("apiForm");
-    const apiBaseInput = document.getElementById("apiBaseInput");
     const systemPromptInput = document.getElementById("systemPromptInput");
     const cancelApiSettings = document.getElementById("cancelApiSettings");
     const statusDot = document.getElementById("statusDot");
     const statusText = document.getElementById("statusText");
     const toast = document.getElementById("toast");
-    let history = loadHistory();
-    let apiBase = localStorage.getItem(API_BASE_KEY) || "";
+    let conversations = loadConversations();
+    let history = activeConversation().history;
     let systemPrompt = localStorage.getItem(SYSTEM_PROMPT_KEY) || DEFAULT_SYSTEM_PROMPT;
     let sending = false;
 
     function endpoint(path) {
-      return apiBase ? `${apiBase.replace(/\/$/, "")}${path}` : path;
+      return `${API_BASE}${path}`;
     }
 
-    function loadHistory() {
+    function cleanHistory(value) {
+      return Array.isArray(value) ? value.filter(item => ["user", "assistant"].includes(item.role) && typeof item.content === "string").slice(-40) : [];
+    }
+
+    function makeConversation(history = []) {
+      const firstMessage = history.find(item => item.role === "user")?.content || "";
+      return { id: crypto.randomUUID(), title: firstMessage.replace(/\s+/g, " ").slice(0, 16) || "新对话", history };
+    }
+
+    function loadConversations() {
       try {
-        const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        return Array.isArray(value) ? value.filter(item => ["user", "assistant"].includes(item.role) && typeof item.content === "string").slice(-40) : [];
-      } catch { return []; }
+        const saved = JSON.parse(localStorage.getItem(CONVERSATIONS_KEY) || "null");
+        if (saved?.items?.length) {
+          const items = saved.items.map(item => ({ id: item.id, title: item.title || "新对话", history: cleanHistory(item.history) }));
+          return { activeId: items.some(item => item.id === saved.activeId) ? saved.activeId : items[0].id, items };
+        }
+        const legacy = cleanHistory(JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || "[]"));
+        const first = makeConversation(legacy);
+        return { activeId: first.id, items: [first] };
+      } catch {
+        const first = makeConversation();
+        return { activeId: first.id, items: [first] };
+      }
     }
 
-    function saveHistory() { localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-40))); }
+    function activeConversation() { return conversations.items.find(item => item.id === conversations.activeId); }
+
+    function saveHistory() {
+      activeConversation().history = history.slice(-40);
+      localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
 
     function showToast(message) {
       toast.textContent = message;
@@ -533,8 +586,55 @@
     }
 
     function renderHistory() {
-      if (!history.length) return;
+      messagesEl.querySelectorAll(".message").forEach(node => node.remove());
+      emptyState.hidden = Boolean(history.length);
       for (const item of history) createMessage(item.role, item.content);
+    }
+
+    function renderConversationNavigation() {
+      conversationList.replaceChildren();
+      conversationSelect.replaceChildren();
+      for (const item of conversations.items) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `conversation-item${item.id === conversations.activeId ? " active" : ""}`;
+        button.textContent = item.title;
+        button.title = item.title;
+        button.addEventListener("click", () => switchConversation(item.id));
+        conversationList.append(button);
+
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.title;
+        option.selected = item.id === conversations.activeId;
+        conversationSelect.append(option);
+      }
+      conversationTitle.textContent = activeConversation().title === "新对话" ? "今晚，慢慢聊" : activeConversation().title;
+    }
+
+    function switchConversation(id) {
+      if (sending) return showToast("请等学姐回复完再切换对话");
+      if (id === conversations.activeId) return;
+      saveHistory();
+      conversations.activeId = id;
+      history = activeConversation().history;
+      saveHistory();
+      renderHistory();
+      renderConversationNavigation();
+      input.focus();
+    }
+
+    function createConversation() {
+      if (sending) return showToast("请等学姐回复完再新建对话");
+      saveHistory();
+      const conversation = makeConversation();
+      conversations.items.unshift(conversation);
+      conversations.activeId = conversation.id;
+      history = conversation.history;
+      saveHistory();
+      renderHistory();
+      renderConversationNavigation();
+      input.focus();
     }
 
     function scrollToBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
@@ -552,11 +652,6 @@
 
     async function checkHealth() {
       try {
-        if (window.location.hostname.endsWith("github.io") && !apiBase) {
-          statusDot.className = "status-dot offline";
-          statusText.textContent = "需要配置云端地址";
-          return;
-        }
         const response = await fetch(endpoint("/api/health"), { cache: "no-store" });
         const data = await response.json();
         if (!response.ok || !data.upstream) throw new Error();
@@ -570,6 +665,10 @@
 
     async function sendMessage(text) {
       history.push({ role: "user", content: text });
+      if (activeConversation().title === "新对话") {
+        activeConversation().title = text.replace(/\s+/g, " ").slice(0, 16);
+        renderConversationNavigation();
+      }
       createMessage("user", text);
       saveHistory();
       const bubble = createMessage("assistant", "", true);
@@ -639,16 +738,20 @@
     });
 
     resetButtons.forEach(button => button.addEventListener("click", () => {
+        if (sending) return showToast("请等学姐回复完再重置对话");
         if (history.length && !window.confirm("确定清空当前对话吗？")) return;
         history = [];
-        localStorage.removeItem(STORAGE_KEY);
-        messagesEl.querySelectorAll(".message").forEach(node => node.remove());
-        emptyState.hidden = false;
+        activeConversation().title = "新对话";
+        saveHistory();
+        renderHistory();
+        renderConversationNavigation();
         input.focus();
       }));
 
+    newConversationButtons.forEach(button => button.addEventListener("click", createConversation));
+    conversationSelect.addEventListener("change", event => switchConversation(event.target.value));
+
     apiSettings.addEventListener("click", () => {
-      apiBaseInput.value = apiBase;
       systemPromptInput.value = systemPrompt;
       apiDialog.showModal();
       systemPromptInput.focus();
@@ -658,26 +761,19 @@
 
     apiForm.addEventListener("submit", event => {
       event.preventDefault();
-      const value = apiBaseInput.value.trim().replace(/\/$/, "");
-      if (!value.startsWith("https://") && !value.startsWith("http://127.0.0.1")) {
-        showToast("请输入 HTTPS 的 SeetaCloud 地址");
-        return;
-      }
-      apiBase = value;
       systemPrompt = systemPromptInput.value.trim() || DEFAULT_SYSTEM_PROMPT;
-      localStorage.setItem(API_BASE_KEY, apiBase);
       localStorage.setItem(SYSTEM_PROMPT_KEY, systemPrompt);
       apiDialog.close();
       checkHealth();
     });
 
+    saveHistory();
     renderHistory();
+    renderConversationNavigation();
     resizeInput();
     setSending(false);
     checkHealth();
-    apiBaseInput.value = apiBase;
     systemPromptInput.value = systemPrompt;
-    if (window.location.hostname.endsWith("github.io") && !apiBase) apiDialog.showModal();
     window.setInterval(checkHealth, 30000);
     input.focus();
   </script>
