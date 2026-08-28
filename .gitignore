@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+.AppleDouble
+._*
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Editors and local secrets
+.vscode/
+.idea/
+.env
+.env.*
+*.pem
+*.key

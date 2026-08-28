@@ -1,0 +1,7 @@
+model_name_or_path: /root/autodl-tmp/models/Qwen3-VL-8B-Instruct
+template: qwen3_vl_nothink
+infer_backend: huggingface
+infer_dtype: bfloat16
+flash_attn: auto
+trust_remote_code: true
+enable_thinking: false
